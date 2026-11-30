@@ -1,0 +1,70 @@
+
+CHART                         REPOSITORY                                 TAG                             QUOTED
+access-backend                quay.io/cdis/access-backend                latest                          yes
+alloy                         -                                          -                               -
+ambassador                    quay.io/datawire/ambassador                1.4.2                           yes
+arborist                      quay.io/cdis/arborist                      (empty → master)                yes
+argo-wrapper                  quay.io/cdis/argo-wrapper                  (empty → master)                yes
+audit                         quay.io/cdis/audit-service                 master                          yes
+aws-es-proxy                  quay.io/cdis/aws-es-proxy                  (empty → master)                yes
+aws-sigv4-proxy               quay.io/cdis/aws-sigv4-proxy               (empty → master)                yes
+cedar                         quay.io/cdis/cedar                         master                          yes
+cluster-level-resources       -                                          -                               -
+cohort-middleware             quay.io/cdis/cohort-middleware             (empty → master)                yes
+common                        -                                          -                               -
+dashboard                     quay.io/cdis/gen3-statics                  2025.04                         yes
+data-upload-cron              quay.io/cdis/data-upload-cron              master                          yes
+datareplicate                 quay.io/cdis/dcf-dataservice               master                          yes
+dicom-server                  quay.io/cdis/gen3-orthanc                  gen3-orthanc:gen3-0.1.2         yes
+embedding-management-service  quay.io/cdis/embedding-management-service  feat_service                    yes
+etl                           -                                          -                               -
+faro-collector                -                                          -                               -
+fence                         quay.io/cdis/fence                         master                          yes
+frontend-framework            quay.io/cdis/commons-frontend-app          main                            yes
+funnel                        quay.io/cdis/funnel                        main-gen3                       no
+gen3                          -                                          -                               -
+gen3-analysis                 quay.io/cdis/gen3-analysis                 main                            yes
+gen3-embeddings               quay.io/cdis/gen3_embeddings               main                            no
+gen3-network-policies         -                                          -                               -
+gen3-user-data-library        quay.io/cdis/gen3-user-data-library        main                            no
+gen3-workflow                 quay.io/cdis/gen3-workflow                 master                          yes
+guppy                         quay.io/cdis/guppy                         (empty → master)                yes
+hatchery                      quay.io/cdis/hatchery                      (empty → master)                yes
+heal-cronjobs                 quay.io/cdis/awshelper                     master                          no
+indexd                        quay.io/cdis/indexd                        (empty → master)                yes
+jeg                           quay.io/cdis/gen3-vectis                   qa-jeg                          no
+manifestservice               quay.io/cdis/manifestservice               (empty → master)                yes
+metadata                      quay.io/cdis/metadata-service              master                          yes
+neuvector                     -                                          -                               -
+observability                 -                                          -                               -
+ohdsi-atlas                   quay.io/cdis/ohdsi-atlas                   2.15.0-DEV                      yes
+ohdsi-webapi                  quay.io/cdis/ohdsi-webapi                  2.15.0-DEV                      yes
+ohif-viewer                   quay.io/cdis/ohif-viewer                   gen3-v3.8.0                     yes
+orthanc                       quay.io/cdis/gen3-orthanc                  orthancteam-master-gen3-24.3.5  yes
+peregrine                     quay.io/cdis/peregrine                     master                          yes
+portal                        quay.io/cdis/data-portal                   master                          yes
+requestor                     quay.io/cdis/requestor                     master                          yes
+revproxy                      quay.io/cdis/nginx                         master                          yes
+sheepdog                      quay.io/cdis/sheepdog                      master                          yes
+sower                         quay.io/cdis/sower                         (empty → master)                yes
+ssjdispatcher                 quay.io/cdis/ssjdispatcher                 master                          yes
+vectis-overlays               -                                          -                               -
+workspace-proxy               quay.io/cdis/gen3-vectis                   qa-goproxy                      no
+wts                           quay.io/cdis/workspace-token-service       master                          yes
+zendesk-wrapper               quay.io/cdis/zendesk-wrapper-service       (empty → master)                yes
+
+6 chart(s) with an unquoted tag.
+
+12 chart(s) not on main/master:
+  access-backend
+  ambassador
+  dashboard
+  dicom-server
+  embedding-management-service
+  funnel
+  jeg
+  ohdsi-atlas
+  ohdsi-webapi
+  ohif-viewer
+  orthanc
+  workspace-proxy

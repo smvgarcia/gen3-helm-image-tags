@@ -1,0 +1,19 @@
+remote: origin
+target-branch: master
+chart-dirs:
+  - helm
+chart-repos:
+  - bitnami=https://charts.bitnami.com/bitnami
+  - elastic=https://helm.elastic.co
+  - grafana=https://grafana.github.io/helm-charts
+  - calypr=https://calypr.github.io/helm-charts
+helm-extra-args: --timeout 600s
+# Chart versions are frozen at a placeholder in git and derived from tags at
+# release time, so there is no per-PR bump to enforce.
+check-version-increment: false
+debug: false
+validate-maintainers: false
+helm-dependency-extra-args: "--skip-refresh"
+# Custom Chart.yaml schema: upstream's default plus quoted-appVersion
+# enforcement. See the comments at the top of that file.
+chart-yaml-schema: .github/chart_schema.yaml

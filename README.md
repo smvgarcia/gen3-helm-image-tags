@@ -6,7 +6,7 @@ Each gen3-helm chart says which image its service runs, as an image **repository
 
 ## Quick start
 
-You need Python 3.10+. You don't need a copy of the charts: by default the tool downloads them from GitHub (see [Checking a fork](#checking-a-fork) for other repositories).
+You need Python 3.10+. You don't need a copy of the charts: by default, the tool downloads them from GitHub (see [Checking a fork](#checking-a-fork) for other repositories).
 
 ```
 git clone https://github.com/smvgarcia/gen3-helm-image-tags.git
@@ -25,13 +25,14 @@ For a step-by-step walkthrough, including how to read the output, see [`HOW_TO_U
 | `gen3_helm_images.py` | **The checker.** Lists every chart's image and flags tags that are off main/master or may be misread. The other tools build on it. |
 | `image_ages.py` | The same list as a Markdown table, plus when each image tag was last pushed to its registry and how long ago. |
 | `HOW_TO_USE.md` | Step-by-step guide to running the checker. |
+| `example_outputs/` | Example outputs from the `gen3_helm_images.py` and the `image_ages.py`. |
 | `creating_image_tag_notifications/` | Optional: post a weekly summary to Slack, scheduled with cron or a Kubernetes CronJob. See [its README](creating_image_tag_notifications/README.md). |
 | `tests/` | Tests for the tools. |
 | `requirements.txt` / `requirements-dev.txt` | Packages needed to run the tools / to also run the tests. |
 
 ## Checking a fork
 
-By default the tools check `uc-cdis/gen3-helm`. To check a fork instead:
+By default, the tools check `uc-cdis/gen3-helm`, which is the Gen3 Helm repo. To check a fork instead:
 
 - **A public fork on GitHub:** name it with `--repo`, and its branch with `--ref` if that isn't `master`:
   ```
@@ -47,12 +48,12 @@ The same options work for `image_ages.py` and the Slack report. A fork needs the
 ## How the checker works
 
 1. **Gets the charts.** It downloads them from GitHub in one request (`uc-cdis/gen3-helm`, or a fork with `--repo`), or reads a local copy (`--local`).
-2. **Reads each chart's settings.** For every chart, it pulls `image.repository` and `image.tag` from `values.yaml`, plus `appVersion` from `Chart.yaml`, which is what a blank tag (`tag: ""`) falls back to.
+2. **Reads each chart's settings.** For every chart, it pulls `image.repository` and `image.tag` from `values.yaml`, plus `appVersion` from `Chart.yaml` (this is what a blank tag (`tag: ""`) falls back to).
 3. **Flags exceptions.** It lists every chart whose deployed tag isn't exactly `main` or `master`. For a blank tag, that's the chart's `appVersion`.
 4. **Checks quoting.** It notes whether each tag is quoted, and warns if an unquoted tag may be misread by Helm. The check errs on the side of warning, since quoting is always safe.
 5. **Reports.** It prints a table of all charts followed by the flagged list, or JSON output for use by other tools.
 
-As of late November 2026, 12 of the 52 charts were flagged, all pinned to specific versions or branches. Another 11 have blank tags, but all of them fall back to `master`, so they aren't flagged. Six charts have unquoted tags; none of these are at risk of being misread.
+Example outputs can be found in the `example_outputs` folder.  
 
 ### Options
 

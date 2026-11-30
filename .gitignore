@@ -5,3 +5,4 @@ __pycache__/
 image_ages.md
 # The Slack script's docstring example writes this when run from the repo root.
 state.json
+.DS_Store

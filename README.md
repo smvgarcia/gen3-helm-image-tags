@@ -100,7 +100,13 @@ python -m pytest -q
 
 The tests don't use the internet. They cover the parts that have actually broken during development, or that are easy to break: tags that YAML or Helm would misread, blank-tag resolution, choosing a fork with `--repo`, registry date formats, Slack message limits, keeping the webhook URL out of logs, and only saving the weekly state after a successful post.
 
-Each script starts with design notes for maintainers, covering why it's built the way it is and which names other files depend on.
+Each script starts with design notes for maintainers, covering why it's built the way it is and which names other files depend on.  
+
+## How this was built
+
+This tool was built with AI assistance (Claude) under my direction. I'm not a programmer: the code was written by the AI, and I haven't reviewed it line by line. I defined what the tool should do, tested that it works as intended, and carefully reviewed all documentation and user-facing text. The code has not had an independent security review.
+
+If you find a bug or something that looks wrong in the code, please open an issue.   
 
 ## License
 

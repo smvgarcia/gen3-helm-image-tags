@@ -1,6 +1,6 @@
 # gen3-helm image tags
 
-A small tool for checking which container image tags the charts in [uc-cdis/gen3-helm](https://github.com/uc-cdis/gen3-helm), or any fork of it, deploy. It isn't part of gen3-helm and isn't maintained by the gen3-helm team.
+A small tool for checking which container image tags the charts in [uc-cdis/gen3-helm](https://github.com/uc-cdis/gen3-helm), or any fork of it, deploy. It isn't part of gen3-helm and isn't maintained by the Gen3 team.
 
 Each gen3-helm chart says which image its service runs, as an image **repository** and a **tag** in `values.yaml`. Most charts follow the default branch (`main` or `master`), but some are pinned to a release or a feature branch. And an unquoted tag can be silently changed by Helm: `2025.10` is deployed as `2025.1`. This tool finds both kinds of chart automatically, so nobody has to open each file by hand.
 

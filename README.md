@@ -48,7 +48,7 @@ The same options work for `image_ages.py` and the Slack report. A fork needs the
 ## How the checker works
 
 1. **Gets the charts.** It downloads them from GitHub in one request (`uc-cdis/gen3-helm`, or a fork with `--repo`), or reads a local copy (`--local`).
-2. **Reads each chart's settings.** For every chart, it pulls `image.repository` and `image.tag` from `values.yaml`, plus `appVersion` from `Chart.yaml` (this is what a blank tag (`tag: ""`) falls back to).
+2. **Reads each chart's settings.** For every chart, it pulls `image.repository` and `image.tag` from `values.yaml`, plus `appVersion` from `Chart.yaml` (this is what a blank tag (`tag: ""`) falls back to). Charts made of several images nest one block per image under `image:` (for example etl's `image.tube` and `image.spark`); each is reported as its own row, named `etl/tube`, `etl/spark`.
 3. **Flags exceptions.** It lists every chart whose deployed tag isn't exactly `main` or `master`. For a blank tag, that's the chart's `appVersion`.
 4. **Checks quoting.** It notes whether each tag is quoted, and warns if an unquoted tag may be misread by Helm. The check errs on the side of warning, since quoting is always safe.
 5. **Reports.** It prints a table of all charts followed by the flagged list, or JSON output for use by other tools.
@@ -74,7 +74,8 @@ For `gen3_helm_images.py`: `0` success, `1` `--check` found problem tags, `2` er
 
 ### Limitations
 
-- **Only the main `image:` setting is read.** Extra images in a chart, such as sidecars or helper containers, aren't checked.
+- **Only the `image:` setting is read, one level deep.** Images under other keys aren't checked: helper containers, and umbrella charts that set images for their subcharts (for example gen3's `frontend-framework.image`, observability's `lgtm.*.image` and vectis-overlays' per-service keys). These charts show as having no tag. Reading them is a possible future opt-in flag.
+- **Nested images don't fall back to `appVersion`.** A blank tag in a nested block (such as `image.tube.tag: ""`) is reported as having nothing to deploy, because etl's templates use that tag with no `default`.
 - **Tags are reported exactly as written.** For unquoted tags that may be misread, the checker shows a warning rather than the value Helm would deploy.
 - **Blank tags assume the standard template.** The `appVersion` fallback assumes the chart's template uses `.Values.image.tag | default .Chart.AppVersion`, as every blank-tag gen3 chart did as of November 2026.
 - **A missing or null tag isn't treated like a blank one.** Helm's `default` treats `tag: ""`, `tag:` (null) and a missing `tag` key the same way: all three fall back to `appVersion`. This tool only resolves `tag: ""`. A chart with an `image:` block but no tag, or a null one, is shown as having no tag, and isn't flagged unless you use `--include-missing`. No gen3-helm chart was in that situation as of November 2026.

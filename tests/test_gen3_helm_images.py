@@ -14,6 +14,12 @@ import gen3_helm_images as m
 from gen3_helm_images import ChartImage
 
 
+def parse_one(chart, text, chart_yaml=None):
+    """parse_images for a chart expected to have exactly one image."""
+    [img] = m.parse_images(chart, text, chart_yaml)
+    return img
+
+
 def write_chart(root, chart, values, chart_yaml=None):
     d = root / "helm" / chart
     d.mkdir(parents=True)
@@ -32,7 +38,7 @@ def write_chart(root, chart, values, chart_yaml=None):
     ids=["normal", "blank-tag", "no-tag", "no-image"],
 )
 def test_reads_repository_and_tag(text, expected):
-    img = m.parse_image("c", text)
+    img = parse_one("c", text)
     assert (img.repository, img.tag) == expected
 
 
@@ -46,24 +52,24 @@ def test_reads_repository_and_tag(text, expected):
      ("tag: 2.15.0-DEV", False, False)],
 )
 def test_quoting_and_ambiguity(line, quoted, ambiguous):
-    img = m.parse_image("c", f"image:\n  {line}\n")
+    img = parse_one("c", f"image:\n  {line}\n")
     assert img.tag == line.split(": ", 1)[1].strip('"')  # always kept exactly as written
     assert (img.tag_quoted, img.tag_ambiguous) == (quoted, ambiguous)
 
 
 def test_invalid_yaml_warns_and_continues(caplog):
-    assert m.parse_image("broken", "image: [oops\n") == ChartImage("broken", None, None)
+    assert parse_one("broken", "image: [oops\n") == ChartImage("broken", None, None)
     assert "broken: invalid YAML" in caplog.text
 
 
 def test_merge_keys_are_followed():
     text = 'base: &b\n  repository: quay.io/x\n  tag: "v1"\nimage:\n  <<: *b\n  tag: "v2"\n'
-    img = m.parse_image("c", text)
+    img = parse_one("c", text)
     assert (img.repository, img.tag) == ("quay.io/x", "v2")
 
 
 def test_app_version_read_as_written():
-    img = m.parse_image("c", 'image:\n  tag: ""\n', "appVersion: 1.10\n")
+    img = parse_one("c", 'image:\n  tag: ""\n', "appVersion: 1.10\n")
     assert img.app_version == "1.10"  # not 1.1
 
 
@@ -75,6 +81,64 @@ def test_blank_tags_judged_by_app_version():
     assert m.non_default_tag_charts(images) == ["empty-pinned", "empty-none", "tagged"]
     allow_empty = m.DEFAULT_BRANCH_TAGS | {""}
     assert m.non_default_tag_charts(images, allowed_tags=allow_empty) == ["tagged"]
+
+
+# --- Charts with several images (image.<component>) ---------------------------
+
+# Shaped like gen3-helm's helm/etl/values.yaml.
+ETL = """image:
+  tube:
+    repository: quay.io/cdis/tube
+    pullPolicy: IfNotPresent
+    tag: "master"
+  spark:
+    repository: quay.io/cdis/gen3-spark
+    tag: 2025.10
+"""
+
+
+def test_nested_image_blocks_become_one_row_each():
+    tube, spark = m.parse_images("etl", ETL, 'appVersion: "master"\n')  # file order
+    assert (tube.label, tube.repository, tube.tag, tube.tag_line) == (
+        "etl/tube", "quay.io/cdis/tube", "master", 5)
+    # Quoting and ambiguity are checked per component, like any other tag.
+    assert (spark.label, spark.tag, spark.tag_quoted, spark.tag_ambiguous) == (
+        "etl/spark", "2025.10", False, True)
+    # The appVersion fallback doesn't apply to components (see design notes).
+    assert tube.app_version is None and spark.app_version is None
+
+
+def test_direct_tag_wins_over_nested_mappings():
+    # A normal block that happens to contain a mapping is still one image.
+    img = parse_one("c", "image:\n  repository: r\n  tag: v1\n  extra:\n    tag: x\n")
+    assert (img.label, img.tag) == ("c", "v1")
+
+
+def test_nested_edge_cases():
+    text = ('base: &b\n  repository: quay.io/x\n'
+            'image:\n  a:\n    <<: *b\n    tag: ""\n'   # merge key, empty tag
+            '  b:\n    repository: quay.io/y\n'           # no tag key
+            '  pullSecrets: {name: s}\n')                  # not an image block
+    a, b = m.parse_images("c", text, 'appVersion: "master"\n')
+    assert (a.repository, a.tag, m.effective_tag(a)) == ("quay.io/x", "", None)  # no fallback
+    assert (b.label, b.tag) == ("c/b", None)
+
+
+def test_unreadable_image_block_warns(caplog):
+    assert parse_one("c", "image:\n  pullPolicy: Always\n") == ChartImage("c", None, None)
+    assert "c: image block has no repository or tag" in caplog.text
+    caplog.clear()
+    parse_one("c", "image: {}\n")  # empty: nothing to misread, so no warning
+    assert caplog.text == ""
+
+
+def test_components_are_flagged_individually(tmp_path, capsys):
+    write_chart(tmp_path, "etl", ETL.replace("2025.10", '"v2"'))
+    write_chart(tmp_path, "fence", 'image:\n  repository: r\n  tag: "master"\n')
+    assert m.main(["--local", str(tmp_path), "--json"]) == m.EXIT_OK
+    out = json.loads(capsys.readouterr().out)
+    assert [i["label"] for i in out["images"]] == ["etl/tube", "etl/spark", "fence"]
+    assert out["non_default_tags"] == ["etl/spark"]  # not etl/tube
 
 
 def test_download_keeps_only_top_level_chart_files(monkeypatch):
@@ -118,7 +182,8 @@ def test_json_output(tmp_path, capsys):
     out = json.loads(capsys.readouterr().out)
     assert out["images"] == [{"chart": "arborist", "repository": "r", "tag": "",
                               "tag_quoted": True, "tag_ambiguous": False, "tag_line": 3,
-                              "app_version": "master", "effective_tag": "master"}]
+                              "app_version": "master", "component": None,
+                              "label": "arborist", "effective_tag": "master"}]
     assert out["non_default_tags"] == []
 
 

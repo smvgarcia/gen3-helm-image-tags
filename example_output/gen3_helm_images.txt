@@ -17,7 +17,8 @@ data-upload-cron              quay.io/cdis/data-upload-cron              master 
 datareplicate                 quay.io/cdis/dcf-dataservice               master                          yes
 dicom-server                  quay.io/cdis/gen3-orthanc                  gen3-orthanc:gen3-0.1.2         yes
 embedding-management-service  quay.io/cdis/embedding-management-service  feat_service                    yes
-etl                           -                                          -                               -
+etl/tube                      quay.io/cdis/tube                          master                          yes
+etl/spark                     quay.io/cdis/gen3-spark                    master                          yes
 faro-collector                -                                          -                               -
 fence                         quay.io/cdis/fence                         master                          yes
 frontend-framework            quay.io/cdis/commons-frontend-app          main                            yes

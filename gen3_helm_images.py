@@ -7,6 +7,10 @@ Reads helm/<chart>/values.yaml (image.repository, image.tag) and Chart.yaml
 tag deploys the chart's appVersion), and flags unquoted tags that YAML or
 Helm may read as something other than text.
 
+Charts built from several images nest one block per image under `image:`
+(e.g. etl's image.tube and image.spark). Each is reported as its own row,
+named <chart>/<component> (etl/tube, etl/spark).
+
 Examples:
     gen3_helm_images.py                            # uc-cdis/gen3-helm master
     gen3_helm_images.py --ref some-branch
@@ -46,6 +50,19 @@ Requires Python 3.10+, PyYAML and requests (see requirements.txt).
 #   goes through it. appVersion itself isn't checked for quoting here: that's
 #   Chart.yaml hygiene, best enforced by gen3-helm's own chart linting (a
 #   chart-testing schema that requires appVersion to be a string).
+# * One chart can have several images. If `image:` has a repository or tag
+#   key itself, it's one image (as before). Otherwise every child mapping of
+#   `image:` with a repository or tag key is a component (etl: image.tube,
+#   image.spark). Only that one level is searched: images under other keys
+#   (gen3's frontend-framework.image, observability's lgtm.*.image) are a
+#   possible future opt-in flag, kept out because they add third-party and
+#   umbrella-chart overrides to the reports.
+# * Rows are identified by ChartImage.label ("etl/tube", or "fence" for a
+#   single-image chart), not .chart: load_images() is keyed by label, and
+#   non_default_tag_charts() returns labels, so one component being off
+#   master doesn't flag its siblings. Importers must match on label too.
+# * Components don't get the appVersion fallback (app_version is None for
+#   them): etl's templates render image.<component>.tag with no `| default`.
 # * The JSON output (--json) is meant for other tools, such as a CI check that
 #   reads ambiguous_tags and tag_line. Adding fields is fine; renaming or
 #   removing them can break those consumers.
@@ -128,7 +145,16 @@ class ChartImage:
     # appVersion from Chart.yaml, as written. Charts whose templates use
     # `.Values.image.tag | default .Chart.AppVersion` deploy this when the
     # tag is empty (true of every empty-tag gen3 chart as of Nov 2026).
+    # Always None for components, which have no such fallback.
     app_version: str | None = None
+    # Key under `image:` for charts with several images (e.g. "tube" for
+    # image.tube), or None for a chart with a single image block.
+    component: str | None = None
+
+    @property
+    def label(self) -> str:
+        """Unique row name: "etl/tube" for a component, else the chart name."""
+        return f"{self.chart}/{self.component}" if self.component else self.chart
 
 
 # --- Sources ----------------------------------------------------------------
@@ -231,9 +257,49 @@ def parse_app_version(chart: str, chart_yaml: str | None) -> str | None:
     return node.value if node else None
 
 
-def parse_image(chart: str, text: str, chart_yaml: str | None = None) -> ChartImage:
-    """Extract the top-level image block; missing or malformed yields None fields.
+IMAGE_KEYS = ("repository", "tag")  # either one marks a mapping as an image block
 
+
+def _is_image_block(loader: yaml.SafeLoader, node: yaml.Node | None) -> bool:
+    """A mapping with a repository or tag key (even an empty one, like `tag:`)."""
+    return any(_child(loader, node, k) is not None for k in IMAGE_KEYS)
+
+
+def _components(loader: yaml.SafeLoader, image: yaml.Node | None) -> list[tuple[str, yaml.Node]]:
+    """(name, block) for each image block nested one level under `image:`.
+
+    In file order; a duplicated name keeps its last value, as yaml.load does.
+    """
+    if not isinstance(image, yaml.MappingNode):
+        return []
+    found: dict[str, yaml.Node] = {}
+    for k, v in image.value:  # already flattened by the _child calls before this
+        if isinstance(k, yaml.ScalarNode) and _is_image_block(loader, v):
+            found[k.value] = v
+    return list(found.items())
+
+
+def _make_image(loader: yaml.SafeLoader, chart: str, block: yaml.Node | None,
+                app_version: str | None, component: str | None = None) -> ChartImage:
+    repo = _scalar(_child(loader, block, "repository"))
+    tag = _scalar(_child(loader, block, "tag"))
+    return ChartImage(
+        chart=chart,
+        repository=repo.value if repo else None,
+        tag=tag.value if tag else None,
+        tag_quoted=None if tag is None else tag.style in QUOTE_STYLES,
+        tag_ambiguous=tag is not None and _is_ambiguous(tag),
+        tag_line=tag.start_mark.line + 1 if tag else None,  # start_mark is 0-based
+        app_version=app_version,
+        component=component,
+    )
+
+
+def parse_images(chart: str, text: str, chart_yaml: str | None = None) -> list[ChartImage]:
+    """Extract a chart's image block(s): one ChartImage per image, never empty.
+
+    A chart with no recognizable image, or invalid YAML, yields a single
+    ChartImage with None fields, so every chart still appears in the report.
     Works on the YAML node tree rather than loaded values, so scalars keep
     their exact source text (2025.10 stays "2025.10") and their quote style.
     `chart_yaml` is the chart's Chart.yaml text, used only for app_version.
@@ -243,30 +309,34 @@ def parse_image(chart: str, text: str, chart_yaml: str | None = None) -> ChartIm
     try:
         # get_single_node raises on multi-document files (---), like safe_load.
         image = _child(loader, loader.get_single_node(), "image")
-        repo = _scalar(_child(loader, image, "repository"))
-        tag = _scalar(_child(loader, image, "tag"))
+        if _is_image_block(loader, image):  # the usual single-image chart
+            return [_make_image(loader, chart, image, app_version)]
+        # Components get no app_version: see the design notes.
+        nested = [_make_image(loader, chart, block, None, name)
+                  for name, block in _components(loader, image)]
+        if nested:
+            return nested
+        if _scalar(image) is not None or (
+                isinstance(image, (yaml.MappingNode, yaml.SequenceNode)) and image.value):
+            # An image key with content we couldn't read, as opposed to no
+            # image key at all or an empty one (image:, image: {}).
+            log.warning("%s: image block has no repository or tag, directly or "
+                        "one level down", chart)
+        return [ChartImage(chart, None, None, app_version=app_version)]
     except yaml.YAMLError as exc:
         # One broken chart shouldn't hide the other fifty: warn and move on.
         log.warning("%s: invalid YAML (%s)", chart, exc)
-        return ChartImage(chart, None, None, app_version=app_version)
+        return [ChartImage(chart, None, None, app_version=app_version)]
     finally:
         loader.dispose()
 
-    return ChartImage(
-        chart=chart,
-        repository=repo.value if repo else None,
-        tag=tag.value if tag else None,
-        tag_quoted=None if tag is None else tag.style in QUOTE_STYLES,
-        tag_ambiguous=tag is not None and _is_ambiguous(tag),
-        tag_line=tag.start_mark.line + 1 if tag else None,  # start_mark is 0-based
-        app_version=app_version,
-    )
-
 
 def collect_images(files: Iterable[ChartFiles]) -> dict[str, ChartImage]:
-    """Map chart name -> ChartImage, sorted by chart name."""
-    images = (parse_image(chart, values, chart_yaml) for chart, values, chart_yaml in files)
-    return {img.chart: img for img in sorted(images, key=lambda i: i.chart)}
+    """Map label -> ChartImage, sorted by chart then component (file order kept)."""
+    images = [img for chart, values, chart_yaml in files
+              for img in parse_images(chart, values, chart_yaml)]
+    # sorted() is stable, so components keep their values.yaml order.
+    return {img.label: img for img in sorted(images, key=lambda i: i.chart)}
 
 
 def load_images(*, ref: str = DEFAULT_REF, local: Path | None = None,
@@ -336,14 +406,15 @@ def non_default_tag_charts(
     every empty tag, which is what --allow-empty does) or if its effective
     tag is allowed (empty tag whose appVersion is master). Charts with no
     tag key are skipped unless include_missing is set.
+    Returns labels (ChartImage.label), so components are flagged one by one.
     """
     flagged = []
     for img in images:
         if img.tag is None:
             if include_missing:
-                flagged.append(img.chart)
+                flagged.append(img.label)
         elif img.tag not in allowed_tags and effective_tag(img) not in allowed_tags:
-            flagged.append(img.chart)
+            flagged.append(img.label)
     return flagged
 
 
@@ -396,7 +467,7 @@ def _quoted_cell(img: ChartImage) -> str:
 def render_table(images: Iterable[ChartImage]) -> str:
     rows = [("CHART", "REPOSITORY", "TAG", "QUOTED")]
     rows += [
-        (i.chart, i.repository or "-", tag_display(i), _quoted_cell(i))
+        (i.label, i.repository or "-", tag_display(i), _quoted_cell(i))
         for i in images
     ]
     # Size each column to its widest cell; the last column needs no padding.
@@ -437,13 +508,15 @@ def main(argv: list[str] | None = None) -> int:
     allowed = (DEFAULT_BRANCH_TAGS | {""}) if args.allow_empty else DEFAULT_BRANCH_TAGS
     flagged = non_default_tag_charts(images.values(), allowed_tags=allowed,
                                      include_missing=args.include_missing)
-    unquoted = [i.chart for i in images.values() if i.tag_quoted is False]
-    ambiguous = [i.chart for i in images.values() if i.tag_ambiguous]
+    unquoted = [i.label for i in images.values() if i.tag_quoted is False]
+    ambiguous = [i.label for i in images.values() if i.tag_ambiguous]
 
     if args.json:
-        # effective_tag is derived (not a ChartImage field), added so JSON
-        # consumers don't have to reimplement the appVersion fallback.
-        print(json.dumps({"images": [{**asdict(i), "effective_tag": effective_tag(i)}
+        # effective_tag and label are derived (not ChartImage fields), added
+        # so JSON consumers don't reimplement the appVersion fallback, and
+        # can match the label-based lists below.
+        print(json.dumps({"images": [{**asdict(i), "label": i.label,
+                                      "effective_tag": effective_tag(i)}
                                      for i in images.values()],
                           "non_default_tags": flagged,
                           "unquoted_tags": unquoted,

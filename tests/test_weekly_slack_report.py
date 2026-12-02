@@ -41,6 +41,16 @@ def test_report_sections_and_escaping():
     assert "<!channel>" not in non_default and "&lt;!channel&gt;" in non_default  # no pings
 
 
+def test_components_listed_by_label():
+    images = {"etl/tube": ChartImage("etl", "r", "master", tag_quoted=True, component="tube"),
+              "etl/spark": ChartImage("etl", "r", "v2", tag_quoted=True, component="spark")}
+    payload = r.build_report(images, source="master")
+    _, non_default = section_texts(payload)
+    assert "`etl/spark`: `v2`" in non_default and "etl/tube" not in non_default
+    context = payload["blocks"][1]["elements"][0]["text"]
+    assert context.endswith("· 1 charts")  # charts, not image rows
+
+
 def test_long_lists_stay_within_slack_limit():
     images = {f"c{n:03}": ChartImage(f"c{n:03}", "r", "v" * 40, tag_quoted=True)
               for n in range(200)}

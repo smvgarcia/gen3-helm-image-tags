@@ -38,8 +38,11 @@ or the state file could not be saved).
 # * The webhook URL is a credential. It must never appear in logs or errors.
 # * State file format (JSON), versioned so it can evolve:
 #     {"version": 1, "date": "YYYY-MM-DD", "source": "<see report_source()>",
-#      "charts": {"<chart>": {"repository": str|null, "tag": str|null,
+#      "charts": {"<label>": {"repository": str|null, "tag": str|null,
 #                             "app_version": str|null}}}
+#   Keys are ChartImage.label: "etl/tube" for components of a multi-image
+#   chart. The first report after that change listed etl as removed and
+#   etl/tube, etl/spark as added; that's expected, so no version bump.
 #   app_version was added later without a version bump: it's optional, and
 #   diff_snapshots ignores it for charts saved before it existed. For an
 #   incompatible change, bump STATE_VERSION; old files are then ignored (one
@@ -231,7 +234,7 @@ def changes_section(previous: dict | None, current: dict) -> dict:
 def _chart_list(title: str, images: Iterable[g.ChartImage]) -> dict:
     # Every listed chart has a tag key (missing tags are never flagged here),
     # so _resolved never sees None in practice; it would show "_(none)_".
-    lines = [f"• `{_escape(i.chart)}`: {_resolved(i.tag, i.app_version)}" for i in images]
+    lines = [f"• `{_escape(i.label)}`: {_resolved(i.tag, i.app_version)}" for i in images]
     return _section(f"*{title}*\n" + "\n".join(lines))
 
 
@@ -274,7 +277,8 @@ def build_report(images: dict[str, g.ChartImage], *, source: str, is_local: bool
     flagged = set(g.non_default_tag_charts(images.values(), allowed_tags=allowed))
     ambiguous = [i for i in images.values() if i.tag_ambiguous]
     unquoted = [i for i in images.values() if i.tag_quoted is False]
-    non_default = [i for i in images.values() if i.chart in flagged]
+    # Match on label, not chart: etl/tube can be flagged while etl/spark isn't.
+    non_default = [i for i in images.values() if i.label in flagged]
 
     status = (f":rotating_light: {len(ambiguous)} tag(s) may be misread by Helm"
               if ambiguous else ":white_check_mark: No tags at risk of being misread")
@@ -283,7 +287,7 @@ def build_report(images: dict[str, g.ChartImage], *, source: str, is_local: bool
         {"type": "context", "elements": [{"type": "mrkdwn", "text":
             f"{(today or date.today()).isoformat()} · "
             f"{_source_label(source, is_local=is_local, repo=repo, ref=ref or source)}"
-            f" · {len(images)} charts"}]},
+            f" · {len({i.chart for i in images.values()})} charts"}]},
         _section(f"*{status}*\n{len(non_default)} not on main/master · "
                  f"{len(unquoted)} unquoted"),
     ]

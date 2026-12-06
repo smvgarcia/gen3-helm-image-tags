@@ -1,0 +1,21 @@
+# Dependabot opens pull requests when a dependency has a new release or a
+# security fix. Review and merge them like any other change.
+version: 2
+updates:
+  # Python packages: requirements.txt, requirements-dev.txt and the pinned,
+  # hashed requirements-lock.txt that the scheduled report installs.
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      python-packages:
+        patterns: ["*"]
+  # The actions used in .github/workflows (pinned by commit, kept current here).
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      github-actions:
+        patterns: ["*"]

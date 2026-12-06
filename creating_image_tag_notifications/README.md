@@ -59,7 +59,7 @@ git clone https://github.com/smvgarcia/gen3-helm-image-tags.git /opt/gen3-helm-i
 
 # 2. Set up the data folder.
 mkdir -p ~/.gen3-image-report && cd ~/.gen3-image-report
-python3 -m venv .venv && .venv/bin/pip install -r /opt/gen3-helm-image-tags/requirements.txt
+python3 -m venv .venv && .venv/bin/pip install --require-hashes -r /opt/gen3-helm-image-tags/requirements-lock.txt
 echo 'SLACK_WEBHOOK_URL=https://hooks.slack.com/services/...' > slack.env
 chmod 600 slack.env
 
@@ -73,7 +73,9 @@ Then add this with `crontab -e` (Mondays at 09:00, server time):
 0 9 * * 1  bash /opt/gen3-helm-image-tags/creating_image_tag_notifications/run_weekly_report.sh >> "$HOME/.gen3-image-report/report.log" 2>&1
 ```
 
-**Updating:** run `git -C /opt/gen3-helm-image-tags pull`. If `requirements.txt` changed, also rerun the `pip install` line. To have the job do both automatically before every run, add `GEN3_IMAGE_REPORT_AUTO_UPDATE=1` to `slack.env`. It's off by default, because it means whatever is pushed to this repository runs on the server unattended.
+Both setups install from `requirements-lock.txt` rather than `requirements.txt`. The lock file lists exact versions with their hashes, so an unattended job never picks up a new package release on its own: packages only change when the lock file is updated in this repository.
+
+**Updating:** run `git -C /opt/gen3-helm-image-tags pull`. If `requirements-lock.txt` changed, also rerun the `pip install` line. To have the job do both automatically before every run, add `GEN3_IMAGE_REPORT_AUTO_UPDATE=1` to `slack.env`. It's off by default, because it means whatever is pushed to this repository runs on the server unattended.
 
 To use a different data folder, set `GEN3_IMAGE_REPORT_HOME` in the crontab line.
 
@@ -87,7 +89,7 @@ kubectl create secret generic gen3-image-report-slack \
 kubectl create configmap gen3-image-report-scripts \
   --from-file=gen3_helm_images.py \
   --from-file=creating_image_tag_notifications/weekly_slack_report.py \
-  --from-file=requirements.txt
+  --from-file=requirements-lock.txt
 kubectl apply -f creating_image_tag_notifications/cronjob.yaml
 
 # Test run now:
@@ -97,7 +99,7 @@ kubectl logs job/gen3-image-report-test
 
 The manifest also creates a 1Gi PersistentVolumeClaim (`gen3-image-report-state`) to keep last week's results between runs. It uses the cluster's default StorageClass; add `storageClassName` if your cluster has no default.
 
-The pod uses the stock `python:3.13-slim` image and installs the two packages at startup, so it needs outbound access to PyPI, GitHub and Slack. It runs as a non-root user with a read-only filesystem.
+The pod uses the stock `python:3.13-slim` image and installs the packages at startup from `requirements-lock.txt`, which pins exact versions and checks each download's hash, so it needs outbound access to PyPI, GitHub and Slack. It runs as a non-root user with a read-only filesystem.
 
 **Updating:** `git pull` your clone, then rerun the `create configmap` command with `--dry-run=client -o yaml | kubectl apply -f -` added at the end. The next run uses the new scripts. The cluster runs whatever commit the ConfigMap was made from, never the latest version automatically.
 

@@ -3,11 +3,13 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta, timezone
 
 import pytest
 import requests
 
+import gen3_helm_images as g
 import image_ages as a
 
 NOW = datetime(2026, 11, 24, tzinfo=timezone.utc)
@@ -97,3 +99,28 @@ def test_repo_option_is_passed_through(monkeypatch, capsys):
     monkeypatch.setattr(a.g, "load_images", fake_load)
     assert a.main(["--repo", "my-org/gen3-helm", "--ref", "dev"]) == 0
     assert (seen["repo"], seen["ref"], seen["local"]) == ("my-org/gen3-helm", "dev", None)
+
+
+# --- Markdown escaping ------------------------------------------------------------
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("master", "`master`"),
+     ("a|b", r"`a\|b`"),                 # a bare | would split the table cell
+     ("x`y", "`` x`y ``"),               # a longer fence keeps the backtick inside
+     ("line1\nline2", "`line1 line2`")],  # a line break would end the table row
+)
+def test_values_are_safe_inside_code(value, expected):
+    assert a._md_code(value) == expected
+
+
+def test_chart_names_and_notes_are_escaped():
+    assert a._md_text("x](http://evil)") == r"x\](http://evil)"
+    assert a._md_text("<img src=x>") == r"\<img src=x\>"
+
+
+def test_table_rows_keep_their_columns():
+    img = g.ChartImage(chart="c|x", repository="quay.io/a|b", tag="t|`1`", tag_quoted=True)
+    row = a.build_table({img.label: img}, {}, NOW).splitlines()[2]
+    # Unescaped | characters are the column separators: 8 for 7 columns.
+    assert len(re.findall(r"(?<!\\)\|", row)) == 8

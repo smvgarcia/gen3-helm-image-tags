@@ -8,7 +8,7 @@
 # checkout, so a pull can never touch the secret or the state:
 #
 #   $GEN3_IMAGE_REPORT_HOME (default: ~/.gen3-image-report)
-#     .venv/       python3 -m venv .venv && .venv/bin/pip install -r <repo>/requirements.txt
+#     .venv/       python3 -m venv .venv && .venv/bin/pip install --require-hashes -r <repo>/requirements-lock.txt
 #     slack.env    SLACK_WEBHOOK_URL=https://hooks.slack.com/services/...  (chmod 600)
 #                  Optional: GEN3_IMAGE_REPORT_AUTO_UPDATE=1 (see below)
 #     state.json   last report's results, for "changes since"; created automatically
@@ -57,7 +57,7 @@ set +a
 # failed pull is logged and the run continues with the code already checked out.
 if [[ "${GEN3_IMAGE_REPORT_AUTO_UPDATE:-0}" == "1" ]]; then
   if git -C "$REPO_DIR" pull --ff-only --quiet; then
-    "$DATA_DIR/.venv/bin/pip" install --quiet -r "$REPO_DIR/requirements.txt"
+    "$DATA_DIR/.venv/bin/pip" install --quiet --require-hashes -r "$REPO_DIR/requirements-lock.txt"
   else
     log "WARNING: git pull failed; running the current checkout"
   fi

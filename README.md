@@ -29,6 +29,8 @@ For a step-by-step walkthrough, including how to read the output, see [`HOW_TO_U
 | `creating_image_tag_notifications/` | Optional: post a weekly summary to Slack, scheduled with cron or a Kubernetes CronJob. See [its README](creating_image_tag_notifications/README.md). |
 | `tests/` | Tests for the tools. |
 | `requirements.txt` / `requirements-dev.txt` | Packages needed to run the tools / to also run the tests. |
+| `requirements-lock.txt` | Exact package versions with hashes, used by the scheduled Slack report. |
+| `SECURITY.md` | How to report a security problem privately. |
 
 ## Checking a fork
 

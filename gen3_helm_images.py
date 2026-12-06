@@ -100,6 +100,13 @@ DEFAULT_REF = "master"
 REPO_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/(?!\.\.?$)[A-Za-z0-9_.-]+")
 DEFAULT_BRANCH_TAGS = frozenset({"main", "master"})
 REQUEST_TIMEOUT_S = 60  # applies to connecting and to each read, not the total
+# Size limits for downloads, so a hostile or broken repository (a fork named
+# with --repo) can't exhaust memory. uc-cdis/gen3-helm is ~1.7 MB compressed,
+# ~1,200 archive entries, and its largest values.yaml is ~90 KB (Dec 2026), so
+# these leave plenty of room for growth.
+MAX_DOWNLOAD_BYTES = 100 * 1024 * 1024   # the compressed tarball
+MAX_ARCHIVE_MEMBERS = 100_000            # entries in the tarball
+MAX_CHART_FILE_BYTES = 10 * 1024 * 1024  # each values.yaml or Chart.yaml read
 
 # Same convention as grep and ruff; argparse already exits 2 on bad arguments.
 EXIT_OK, EXIT_CHECK_FAILED, EXIT_ERROR = 0, 1, 2
@@ -165,21 +172,43 @@ class ChartImage:
 CHART_FILENAMES = ("values.yaml", "Chart.yaml")
 
 
+def _download(url: str) -> bytes:
+    """GET `url` and return the body, refusing anything over MAX_DOWNLOAD_BYTES.
+
+    Streams in chunks so an oversized response is stopped early instead of
+    being read into memory whole. iter_content() turns low-level stream
+    errors into requests exceptions, which load_images() already handles.
+    """
+    with requests.get(url, timeout=REQUEST_TIMEOUT_S, stream=True) as resp:
+        resp.raise_for_status()
+        declared = resp.headers.get("Content-Length")
+        if declared and declared.isdigit() and int(declared) > MAX_DOWNLOAD_BYTES:
+            raise ChartLoadError(f"Download is {int(declared):,} bytes, over the "
+                                 f"{MAX_DOWNLOAD_BYTES:,}-byte limit")
+        body = bytearray()
+        for chunk in resp.iter_content(chunk_size=64 * 1024):
+            body += chunk
+            if len(body) > MAX_DOWNLOAD_BYTES:
+                raise ChartLoadError(f"Download is over the {MAX_DOWNLOAD_BYTES:,}-byte limit")
+        return bytes(body)
+
+
 def iter_github_charts(ref: str, repo: str = DEFAULT_REPO) -> Iterator[ChartFiles]:
     """Download a public repo's tarball (~2 MB) and yield each chart's files."""
     # quote() keeps "/" so branches like feature/x work, but encodes characters
     # git allows in branch names that would break a URL (#, %, spaces). `repo`
     # needs no quoting: REPO_NAME only allows URL-safe characters.
     url = TARBALL_URL.format(repo=repo, ref=quote(ref, safe="/"))
-    # Read via resp.content rather than streaming resp.raw: errors from the
-    # raw urllib3 stream bypass requests' exception types.
-    resp = requests.get(url, timeout=REQUEST_TIMEOUT_S)
-    resp.raise_for_status()
+    data = _download(url)
     # Archive order is arbitrary, so gather each chart's files before yielding.
     found: dict[str, dict[str, str]] = {}
-    with tarfile.open(fileobj=io.BytesIO(resp.content), mode="r:gz") as tar:
-        for member in tar:
-            # Layout: <name>-<ref>/helm/<chart>/<file>, whatever the fork is
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
+        for count, member in enumerate(tar, start=1):
+            # tarfile remembers every entry it has seen, so a huge number of
+            # entries would use up memory even though each one is skipped.
+            if count > MAX_ARCHIVE_MEMBERS:
+                raise ChartLoadError(f"Archive has over {MAX_ARCHIVE_MEMBERS:,} entries")
+            # Layout: <n>-<ref>/helm/<chart>/<file>, whatever the fork is
             # called (only the helm/ part is checked). Requiring exactly four
             # parts skips subcharts (helm/<chart>/charts/...) and the
             # pax_global_header entry GitHub adds. Members are only read, never
@@ -187,6 +216,9 @@ def iter_github_charts(ref: str, repo: str = DEFAULT_REPO) -> Iterator[ChartFile
             parts = PurePosixPath(member.name).parts
             if (member.isfile() and len(parts) == 4 and parts[1] == "helm"
                     and parts[3] in CHART_FILENAMES):
+                if member.size > MAX_CHART_FILE_BYTES:
+                    raise ChartLoadError(f"{member.name} is {member.size:,} bytes, over "
+                                         f"the {MAX_CHART_FILE_BYTES:,}-byte limit")
                 f = tar.extractfile(member)
                 if f is not None:
                     found.setdefault(parts[2], {})[parts[3]] = f.read().decode("utf-8")
@@ -202,8 +234,17 @@ def iter_local_charts(repo_root: Path) -> Iterator[ChartFiles]:
         raise FileNotFoundError(f"No helm/ directory under {repo_root}")
     for path in helm_dir.glob("*/values.yaml"):
         chart_yaml = path.parent / "Chart.yaml"
-        yield (path.parent.name, path.read_text(encoding="utf-8"),
-               chart_yaml.read_text(encoding="utf-8") if chart_yaml.is_file() else None)
+        yield (path.parent.name, _read_local(path),
+               _read_local(chart_yaml) if chart_yaml.is_file() else None)
+
+
+def _read_local(path: Path) -> str:
+    """Read a chart file from disk, with the same size limit as downloads."""
+    size = path.stat().st_size
+    if size > MAX_CHART_FILE_BYTES:
+        raise ChartLoadError(f"{path} is {size:,} bytes, over the "
+                             f"{MAX_CHART_FILE_BYTES:,}-byte limit")
+    return path.read_text(encoding="utf-8")
 
 
 # --- Parsing & analysis -----------------------------------------------------
@@ -350,6 +391,8 @@ def load_images(*, ref: str = DEFAULT_REF, local: Path | None = None,
     try:
         # The sources are generators, so download and file errors surface here.
         images = collect_images(files)
+    except ChartLoadError as exc:  # a size limit was hit
+        raise ChartLoadError(f"Could not load charts: {exc}") from exc
     except requests.HTTPError as exc:
         hint = ""
         if exc.response is not None and exc.response.status_code == 404:

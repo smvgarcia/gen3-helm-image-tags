@@ -141,6 +141,26 @@ def test_components_are_flagged_individually(tmp_path, capsys):
     assert out["non_default_tags"] == ["etl/spark"]  # not etl/tube
 
 
+class FakeResp:
+    """Stands in for a streamed requests.Response (used as a context manager)."""
+
+    def __init__(self, body: bytes, headers: dict | None = None):
+        self.body, self.headers = body, headers or {}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def raise_for_status(self):
+        pass
+
+    def iter_content(self, chunk_size=1):
+        for i in range(0, len(self.body), chunk_size):
+            yield self.body[i:i + chunk_size]
+
+
 def test_download_keeps_only_top_level_chart_files(monkeypatch):
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as tar:
@@ -153,13 +173,7 @@ def test_download_keeps_only_top_level_chart_files(monkeypatch):
             info.size = len(data)
             tar.addfile(info, io.BytesIO(data))
 
-    class Resp:
-        content = buf.getvalue()
-
-        def raise_for_status(self):
-            pass
-
-    monkeypatch.setattr(m.requests, "get", lambda url, **kw: Resp())
+    monkeypatch.setattr(m.requests, "get", lambda url, **kw: FakeResp(buf.getvalue()))
     assert list(m.iter_github_charts("master")) == [("fence", "image: {}\n", "name: fence\n")]
 
 
@@ -219,13 +233,8 @@ def test_repo_option_downloads_that_repository(monkeypatch, capsys):
     body = tarball({"helm/fence/values.yaml": 'image:\n  repository: r\n  tag: "main"\n'},
                    root="my-gen3-helm-dev")  # a fork's archive folder has its own name
 
-    class Resp:
-        content = body
-
-        def raise_for_status(self):
-            pass
-
-    monkeypatch.setattr(m.requests, "get", lambda url, **kw: calls.append(url) or Resp())
+    monkeypatch.setattr(m.requests, "get",
+                        lambda url, **kw: calls.append(url) or FakeResp(body))
     assert m.main(["--repo", "my-org/my-gen3-helm", "--ref", "dev", "--json"]) == m.EXIT_OK
     assert calls == ["https://codeload.github.com/my-org/my-gen3-helm/tar.gz/dev"]
     assert json.loads(capsys.readouterr().out)["images"][0]["chart"] == "fence"
@@ -254,9 +263,51 @@ def test_missing_repository_explains_the_likely_causes(monkeypatch, caplog):
     def not_found(url, **kw):
         resp = requests.Response()
         resp.status_code, resp.url = 404, url
+        resp.raw = io.BytesIO(b"")  # closed on leaving the `with` block
         return resp
 
     monkeypatch.setattr(m.requests, "get", not_found)
     assert m.main(["--repo", "my-org/nope"]) == m.EXIT_ERROR
     assert "my-org/nope at 'master' wasn't found" in caplog.text
     assert "use --local for a private repository" in caplog.text
+
+
+# --- Size limits ----------------------------------------------------------------
+
+def test_oversized_download_is_refused(monkeypatch, caplog):
+    monkeypatch.setattr(m, "MAX_DOWNLOAD_BYTES", 10)
+    monkeypatch.setattr(m.requests, "get", lambda url, **kw: FakeResp(b"x" * 100))
+    assert m.main([]) == m.EXIT_ERROR
+    assert "over the 10-byte limit" in caplog.text
+
+
+def test_oversized_content_length_is_refused_before_reading(monkeypatch, caplog):
+    monkeypatch.setattr(m, "MAX_DOWNLOAD_BYTES", 10)
+    resp = FakeResp(b"", headers={"Content-Length": "999"})
+    resp.iter_content = None  # reading the body would fail the test
+    monkeypatch.setattr(m.requests, "get", lambda url, **kw: resp)
+    assert m.main([]) == m.EXIT_ERROR
+    assert "999 bytes" in caplog.text
+
+
+def test_oversized_chart_file_in_archive_is_refused(monkeypatch, caplog):
+    monkeypatch.setattr(m, "MAX_CHART_FILE_BYTES", 10)
+    body = tarball({"helm/fence/values.yaml": "x" * 100}, root="gen3-helm-master")
+    monkeypatch.setattr(m.requests, "get", lambda url, **kw: FakeResp(body))
+    assert m.main([]) == m.EXIT_ERROR
+    assert "values.yaml is 100 bytes" in caplog.text
+
+
+def test_too_many_archive_entries_is_refused(monkeypatch, caplog):
+    monkeypatch.setattr(m, "MAX_ARCHIVE_MEMBERS", 3)
+    body = tarball({f"docs/{n}.md": "x" for n in range(5)}, root="gen3-helm-master")
+    monkeypatch.setattr(m.requests, "get", lambda url, **kw: FakeResp(body))
+    assert m.main([]) == m.EXIT_ERROR
+    assert "over 3 entries" in caplog.text
+
+
+def test_oversized_local_chart_file_is_refused(tmp_path, monkeypatch, caplog):
+    monkeypatch.setattr(m, "MAX_CHART_FILE_BYTES", 10)
+    write_chart(tmp_path, "fence", "image:\n  repository: r\n  tag: main\n")
+    assert m.main(["--local", str(tmp_path)]) == m.EXIT_ERROR
+    assert "over the 10-byte limit" in caplog.text

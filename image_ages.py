@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import re
 import sys
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -113,13 +114,45 @@ def lookup_pushed(repository: str, tag: str, get: Getter | None = None) -> Looku
         return None, f"lookup failed ({type(exc).__name__})"
 
 
+# --- Markdown escaping ----------------------------------------------------------
+# Chart names, repositories and tags come from the charts, which may be a fork
+# someone else controls. Escaping keeps a value like "a|b" or "x`y" from
+# breaking the table, and stops a value from adding links, images or HTML.
+
+# Enough to stop emphasis, code, links/images ([ and ] are escaped, so "](" can't
+# form), HTML and table breaks; "(", "#" and the like are harmless mid-cell.
+_MD_SPECIAL = re.compile(r"([\\`*_\[\]<>|~])")
+
+
+def _flat(text: str) -> str:
+    """One line: a line break inside a table cell would end the table row."""
+    return " ".join(text.split())
+
+
+def _md_text(text: str) -> str:
+    """Plain Markdown text, with every formatting character backslash-escaped."""
+    return _MD_SPECIAL.sub(r"\\\1", _flat(text))
+
+
+def _md_code(text: str) -> str:
+    """Inline code. Backslashes don't work inside code, so a value containing
+    backticks gets a longer backtick fence instead, and "|" is written as
+    "\\|", which GitHub-style tables accept even inside code."""
+    text = _flat(text).replace("|", "\\|")
+    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+    fence = "`" * (longest + 1)
+    pad = " " if longest else ""  # so a value starting with ` doesn't join the fence
+    return f"{fence}{pad}{text}{pad}{fence}"
+
+
 def _tag_cell(img: g.ChartImage) -> str:
     """Markdown version of g.tag_display (same wording, tags in backticks)."""
     if img.tag is None:
         return "—"
     if img.tag:
-        return f"`{img.tag}`"
-    return f"(empty → `{img.app_version}`)" if img.app_version else "(empty, no appVersion)"
+        return _md_code(img.tag)
+    return (f"(empty → {_md_code(img.app_version)})" if img.app_version
+            else "(empty, no appVersion)")
 
 
 def format_age(pushed: datetime, now: datetime) -> str:
@@ -142,16 +175,16 @@ def build_table(images: dict[str, g.ChartImage], lookups: dict[str, Lookup],
         tag = _tag_cell(img)
         quoted = ("—" if img.tag_quoted is None
                   else "no ⚠️" if img.tag_ambiguous else "yes" if img.tag_quoted else "no")
-        repo = f"`{img.repository}`" if img.repository else "—"
+        repo = _md_code(img.repository) if img.repository else "—"
         if name in lookups:
             pushed, note = lookups[name]
-            when = pushed.date().isoformat() if pushed else f"_{note}_"
+            when = pushed.date().isoformat() if pushed else f"_{_md_text(note)}_"
             age = format_age(pushed, now) if pushed else "—"
         else:
             # Not looked up: no image/tag key, or an empty tag with no appVersion.
             when = "_nothing to look up_" if img.tag == "" else "—"
             age = "—"
-        rows.append(f"| {name} | {repo} | {tag} | {quoted} | "
+        rows.append(f"| {_md_text(name)} | {repo} | {tag} | {quoted} | "
                     f"{'✓' if name in flagged else ''} | {when} | {age} |")
     return "\n".join(rows)
 

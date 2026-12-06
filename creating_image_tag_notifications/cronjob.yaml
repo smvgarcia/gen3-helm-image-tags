@@ -12,7 +12,7 @@
 #      kubectl create configmap gen3-image-report-scripts \
 #        --from-file=gen3_helm_images.py \
 #        --from-file=creating_image_tag_notifications/weekly_slack_report.py \
-#        --from-file=requirements.txt
+#        --from-file=requirements-lock.txt
 #
 # 2. kubectl apply -f creating_image_tag_notifications/cronjob.yaml
 #    (creates the CronJob and the state PVC)
@@ -27,8 +27,10 @@
 # Maintainer notes:
 # - The pod installs requirements at startup into /tmp instead of using a
 #   custom image, so there is nothing to build. The cost is ~10 s per run and
-#   outbound access to PyPI. For reproducible runs, pin python:3.13-slim by
-#   digest and pin exact versions in requirements.txt.
+#   outbound access to PyPI. Packages come from requirements-lock.txt, with exact
+#   versions and --require-hashes, so a new or tampered release on PyPI can't
+#   slip in. For fully reproducible runs, also pin python:3.13-slim by digest
+#   (image: python:3.13-slim@sha256:...; `docker pull python:3.13-slim` prints it).
 # - The scripts come from the ConfigMap, i.e. from whatever commit of this
 #   repository it was created from, not from the latest version at run time.
 #   That's deliberate: code only changes in the cluster when someone updates
@@ -94,7 +96,7 @@ spec:
               args:
                 - >-
                   pip install --quiet --no-cache-dir --disable-pip-version-check
-                  --target /tmp/deps -r /app/requirements.txt
+                  --require-hashes --target /tmp/deps -r /app/requirements-lock.txt
                   && exec python /app/weekly_slack_report.py --state /state/last-report.json
               env:
                 - name: PYTHONPATH         # where pip installed the packages

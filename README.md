@@ -25,7 +25,7 @@ For a step-by-step walkthrough, including how to read the output, see [`HOW_TO_U
 | `gen3_helm_images.py` | **The checker.** Lists every chart's image and flags tags that are off main/master or may be misread. The other tools build on it. |
 | `image_ages.py` | The same list as a Markdown table, plus when each image tag was last pushed to its registry and how long ago. |
 | `HOW_TO_USE.md` | Step-by-step guide to running the checker. |
-| `example_outputs/` | Example outputs from the `gen3_helm_images.py` and the `image_ages.py`. |
+| `example_output/` | Example outputs from the `gen3_helm_images.py` and the `image_ages.py`. |
 | `creating_image_tag_notifications/` | Optional: post a weekly summary to Slack, scheduled with cron or a Kubernetes CronJob. See [its README](creating_image_tag_notifications/README.md). |
 | `tests/` | Tests for the tools. |
 | `requirements.txt` / `requirements-dev.txt` | Packages needed to run the tools / to also run the tests. |

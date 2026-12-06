@@ -1,6 +1,8 @@
 # Creating image tag notifications
 
-This folder posts a weekly image tag report to a Slack channel. `weekly_slack_report.py` runs the checker from the repository root (`../gen3_helm_images.py`) and posts a summary. Schedule it with **cron** on any Linux server (`run_weekly_report.sh`), or as a **Kubernetes CronJob** (`cronjob.yaml`).
+This folder posts a weekly image tag report to a Slack channel. `weekly_slack_report.py` runs the checker from the repository root (`../gen3_helm_images.py`) and posts a summary. Schedule it with **cron** on any Linux server (`run_weekly_report.sh`), or as a **Kubernetes CronJob** (`cronjob.yaml`).  
+
+>Status: The message logic is covered by the offline test suite, but this feature hasn't yet been run against a live Slack workspace, cron, or Kubernetes. Try --dry-run first, and please open an issue if anything doesn't work.
 
 | File | Purpose |
 |---|---|

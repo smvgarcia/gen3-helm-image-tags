@@ -81,6 +81,7 @@ For `gen3_helm_images.py`: `0` success, `1` `--check` found problem tags, `2` er
 - **A missing or null tag isn't treated like a blank one.** Helm's `default` treats `tag: ""`, `tag:` (null) and a missing `tag` key the same way: all three fall back to `appVersion`. This tool only resolves `tag: ""`. A chart with an `image:` block but no tag, or a null one, is shown as having no tag, and isn't flagged unless you use `--include-missing`. No gen3-helm chart was in that situation as of November 2026.
 - **`appVersion` itself isn't checked for quoting.** Helm recommends quoting it, since an unquoted `1.10` can become `1.1`. That's best enforced in gen3-helm's own chart linting, with a chart-testing schema that requires `appVersion` to be a string.
 - **Read-only.** None of the tools change any files.
+- **Notifications have only been tested offline.** The message logic is covered by the offline test suite, but the [notifications feature](https://github.com/smvgarcia/gen3-helm-image-tags/tree/main/creating_image_tag_notifications] hasn't yet been run against a live Slack workspace, cron, or Kubernetes. Try `--dry-run` first, and please open an issue if anything doesn't work.
 
 ## Using it in CI
 

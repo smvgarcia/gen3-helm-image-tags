@@ -108,7 +108,9 @@ Each script starts with design notes for maintainers, covering why it's built th
 
 ## How this was built
 
-This tool was built with AI assistance (Claude) under my direction. I'm not a programmer: the code was written by the AI, and I haven't reviewed it line by line. I defined what the tool should do, tested that it works as intended, and carefully reviewed all documentation and user-facing text. The code has not had an independent security review.
+This tool was built with AI assistance (Claude) under my direction. I'm not a programmer: the code was written by the AI, and I haven't reviewed it line by line. I defined what the tool should do, tested that it works as intended, and carefully reviewed all documentation and user-facing text.  
+
+This tool isn't part of [`gen3-helm`](https://github.com/uc-cdis/gen3-helm/tree/master), so it isn't covered by the Gen3 team's security review. I had Claude review and harden it: size limits on downloads to guard against resource exhaustion attacks, a lock file that pins exact package versions and verifies their hashes for the scheduled Slack report, Markdown escaping in the image ages table, Dependabot, CI tests, and a SECURITY.md. The code still hasn't had an independent security review.
 
 If you find a bug or something that looks wrong in the code, please open an issue.   
 

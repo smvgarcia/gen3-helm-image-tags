@@ -1,6 +1,6 @@
-# gen3-helm image tags
+# gen3-helm-tools
 
-A small tool for checking which container image tags the charts in [uc-cdis/gen3-helm](https://github.com/uc-cdis/gen3-helm), or any fork of it, deploy. It isn't part of gen3-helm and isn't maintained by the Gen3 team.
+Tools for auditing the Helm charts in [uc-cdis/gen3-helm](https://github.com/uc-cdis/gen3-helm), or any fork of it. The first tool checks which container image tags the charts deploy. These tools aren't part of gen3-helm and aren't maintained by the Gen3 team.
 
 Each gen3-helm chart says which image its service runs, as an image **repository** and a **tag** in `values.yaml`. Most charts follow the default branch (`main` or `master`), but some are pinned to a release or a feature branch. And an unquoted tag can be silently changed by Helm: `2025.10` is deployed as `2025.1`. This tool finds both kinds of chart automatically, so nobody has to open each file by hand.
 
@@ -9,8 +9,8 @@ Each gen3-helm chart says which image its service runs, as an image **repository
 You need Python 3.10+. You don't need a copy of the charts: by default, the tool downloads them from GitHub (see [Checking a fork](#checking-a-fork) for other repositories).
 
 ```
-git clone https://github.com/smvgarcia/gen3-helm-image-tags.git
-cd gen3-helm-image-tags
+git clone https://github.com/smvgarcia/gen3-helm-tools.git
+cd gen3-helm-tools
 python -m venv .venv && source .venv/bin/activate
 python -m pip install -r requirements.txt
 python gen3_helm_images.py
@@ -83,7 +83,7 @@ For `gen3_helm_images.py`: `0` success, `1` `--check` found problem tags, `2` er
 - **A missing or null tag isn't treated like a blank one.** Helm's `default` treats `tag: ""`, `tag:` (null) and a missing `tag` key the same way: all three fall back to `appVersion`. This tool only resolves `tag: ""`. A chart with an `image:` block but no tag, or a null one, is shown as having no tag, and isn't flagged unless you use `--include-missing`. No gen3-helm chart was in that situation as of November 2026.
 - **`appVersion` itself isn't checked for quoting.** Helm recommends quoting it, since an unquoted `1.10` can become `1.1`. That's best enforced in gen3-helm's own chart linting, with a chart-testing schema that requires `appVersion` to be a string.
 - **Read-only.** None of the tools change any files.
-- **Notifications have only been tested offline.** The message logic is covered by the offline test suite, but the [notifications feature](https://github.com/smvgarcia/gen3-helm-image-tags/tree/main/creating_image_tag_notifications] hasn't yet been run against a live Slack workspace, cron, or Kubernetes. Try `--dry-run` first, and please open an issue if anything doesn't work.
+- **Notifications have only been tested offline.** The message logic is covered by the offline test suite, but the [notifications feature](creating_image_tag_notifications/README.md) hasn't yet been run against a live Slack workspace, cron, or Kubernetes. Try `--dry-run` first, and please open an issue if anything doesn't work.
 
 ## Using it in CI
 

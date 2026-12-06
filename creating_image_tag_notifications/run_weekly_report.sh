@@ -15,7 +15,7 @@
 #     report.log   output of each run, if you use the crontab line below
 #
 # Example crontab line (Mondays 09:00 server time; edit with `crontab -e`):
-#   0 9 * * 1  bash /opt/gen3-helm-image-tags/creating_image_tag_notifications/run_weekly_report.sh >> "$HOME/.gen3-image-report/report.log" 2>&1
+#   0 9 * * 1  bash /opt/gen3-helm-tools/creating_image_tag_notifications/run_weekly_report.sh >> "$HOME/.gen3-image-report/report.log" 2>&1
 # Calling it via `bash` means it works even if the file lost its executable bit.
 #
 # Extra arguments are passed through to weekly_slack_report.py, e.g. to

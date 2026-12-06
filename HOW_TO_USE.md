@@ -7,8 +7,8 @@ This guide walks you through running the script that checks which image tags eac
 You need **Python 3.10+**. Get this repository and install its two packages:
 
 ```
-git clone https://github.com/smvgarcia/gen3-helm-image-tags.git
-cd gen3-helm-image-tags
+git clone https://github.com/smvgarcia/gen3-helm-tools.git
+cd gen3-helm-tools
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 python -m pip install -r requirements.txt
@@ -128,4 +128,4 @@ python image_ages.py > image_ages.md
 | `No module named 'yaml'` or `'requests'` | Activate your virtual environment, or rerun the install in Step 1. |
 | `TypeError` mentioning `slots` | Your Python is older than 3.10. Install a newer version. |
 | `ERROR: Could not load charts` | Check your internet connection, and the repository and branch names. A private repository can't be downloaded; clone it and use `--local`. With `--local`, make sure the path points at the folder that contains `helm/`. |
-| `No such file or directory` | Run the commands from the `gen3-helm-image-tags` folder. |
+| `No such file or directory` | Run the commands from the `gen3-helm-tools` folder. |

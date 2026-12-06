@@ -54,28 +54,28 @@ The job runs straight from a clone of this repository, so updating it later is j
 
 ```
 # 1. Get the code: a clone of this repository in a folder this user owns.
-sudo install -d -o "$USER" /opt/gen3-helm-image-tags
-git clone https://github.com/smvgarcia/gen3-helm-image-tags.git /opt/gen3-helm-image-tags
+sudo install -d -o "$USER" /opt/gen3-helm-tools
+git clone https://github.com/smvgarcia/gen3-helm-tools.git /opt/gen3-helm-tools
 
 # 2. Set up the data folder.
 mkdir -p ~/.gen3-image-report && cd ~/.gen3-image-report
-python3 -m venv .venv && .venv/bin/pip install --require-hashes -r /opt/gen3-helm-image-tags/requirements-lock.txt
+python3 -m venv .venv && .venv/bin/pip install --require-hashes -r /opt/gen3-helm-tools/requirements-lock.txt
 echo 'SLACK_WEBHOOK_URL=https://hooks.slack.com/services/...' > slack.env
 chmod 600 slack.env
 
 # 3. Test run: should post to Slack and create state.json.
-bash /opt/gen3-helm-image-tags/creating_image_tag_notifications/run_weekly_report.sh
+bash /opt/gen3-helm-tools/creating_image_tag_notifications/run_weekly_report.sh
 ```
 
 Then add this with `crontab -e` (Mondays at 09:00, server time):
 
 ```
-0 9 * * 1  bash /opt/gen3-helm-image-tags/creating_image_tag_notifications/run_weekly_report.sh >> "$HOME/.gen3-image-report/report.log" 2>&1
+0 9 * * 1  bash /opt/gen3-helm-tools/creating_image_tag_notifications/run_weekly_report.sh >> "$HOME/.gen3-image-report/report.log" 2>&1
 ```
 
 Both setups install from `requirements-lock.txt` rather than `requirements.txt`. The lock file lists exact versions with their hashes, so an unattended job never picks up a new package release on its own: packages only change when the lock file is updated in this repository.
 
-**Updating:** run `git -C /opt/gen3-helm-image-tags pull`. If `requirements-lock.txt` changed, also rerun the `pip install` line. To have the job do both automatically before every run, add `GEN3_IMAGE_REPORT_AUTO_UPDATE=1` to `slack.env`. It's off by default, because it means whatever is pushed to this repository runs on the server unattended.
+**Updating:** run `git -C /opt/gen3-helm-tools pull`. If `requirements-lock.txt` changed, also rerun the `pip install` line. To have the job do both automatically before every run, add `GEN3_IMAGE_REPORT_AUTO_UPDATE=1` to `slack.env`. It's off by default, because it means whatever is pushed to this repository runs on the server unattended.
 
 To use a different data folder, set `GEN3_IMAGE_REPORT_HOME` in the crontab line.
 
